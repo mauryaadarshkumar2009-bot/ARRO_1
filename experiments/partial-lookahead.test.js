@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict');
+const {plan}=require('./partial-lookahead.js');
+const e=(from,to,energyWh,cost=1)=>({from,to,dirKey:from+to,energyWh,cost});
+const first=e('S','A',1), other=e('S','B',1);
+const scenarios=[{probability:.5,edges:[e('A','X',1),e('X','G',1),e('B','G',9)],observations:{SA:'left'}},{probability:.5,edges:[e('A','Y',1),e('Y','G',1),e('B','G',2)],observations:{SA:'right'}}];
+const input={start:'S',goal:'G',batteryWh:4,firstEdges:[first,other],scenarios};
+let r=plan(input);assert.equal(r.edge.to,'A');assert.equal(r.candidates[0].completionProbability,1);
+r=plan({...input,scenarios:scenarios.map(s=>({...s,observations:{}}))});assert.equal(r.candidates[0].completionProbability,.5);
+assert.equal(plan({...input,batteryWh:0}).status,'NO_FORECAST_COMPLETION');
+assert.equal(plan({...input,start:'G'}).status,'COMPLETED');
+assert.equal(plan({...input,maxPaths:1}).status,'SEARCH_LIMIT');
+assert.throws(()=>plan({...input,batteryWh:-1}));
+console.log('partial-lookahead tests passed');
