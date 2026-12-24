@@ -1,0 +1,6 @@
+# Partial-observation lookahead (experimental)
+Standalone prototype, not integrated into the live simulator. First action is chosen by forecast probability of completing within the battery budget, then conditional cost. Each scenario supplies an observation key for the first action (dirKey, or destination if absent). Scenarios with the same key must use the same continuation path. Missing keys mean no observation. Scenario probabilities are forecast inputs, not hidden truth.
+
+This is a two-stage, open-loop continuation approximation, not a full belief-space policy. It does not model hazard failures, future observations beyond stage one, return to base, or correlated energy estimation. It assumes nonnegative edge costs and energy and simple paths. The path-count cap returns SEARCH_LIMIT, not a proof of infeasibility; it does not bound all graph traversal work. Edge IDs must uniquely identify directed edges within each scenario; absent IDs use endpoint pairs, so parallel edges require IDs. Inputs must use consistent IDs across scenarios. The first edge's cost and energy are assumed known. No claims of real-world safety or superiority follow.
+
+Run: node experiments/partial-lookahead.test.js
