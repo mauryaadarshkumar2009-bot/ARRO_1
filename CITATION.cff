@@ -1,0 +1,7 @@
+cff-version: 1.2.0
+message: "If you use ARRO in your research, please cite this software."
+title: "ARRO: Adaptive Resource Constrained Route Optimizer"
+type: software
+version: "0.1.0"
+date-released: "2026-12-24"
+repository-code: "https://github.com/mauryaadarshkumar2009-bot/ARRO_1"
