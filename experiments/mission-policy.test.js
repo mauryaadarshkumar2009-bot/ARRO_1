@@ -7,7 +7,7 @@ const mission = {
   goalNode: 'G',
   tasks: [
     { id: 'rescue', priority: 5, required: true },
-    { id: 'sample', priority: 1, required: false }
+    { id: 'sample', priority: 1, required: false, dependencies: ['rescue'] }
   ],
   constraints: {
     reserveWh: 2,
@@ -23,7 +23,7 @@ function outcome(overrides) {
     terminalNode: 'G',
     completedTaskIds: ['rescue'],
     terminalSafe: true,
-    endingBatteryWh: 5,
+    endingBatteryWh: 6,
     energyUsedWh: 4,
     timeUsedSec: 40,
     cumulativeRisk: 0.05,
@@ -51,8 +51,8 @@ const result = evaluateDecision({
       outcome({ completedTaskIds: ['rescue'] }),
       outcome({ terminalNode: 'SAFE_ZONE', completedTaskIds: [], timeUsedSec: 50 })),
     action('sense-then-route', 'gather_information',
-      outcome({ endingBatteryWh: 4.2, energyUsedWh: 4.8, timeUsedSec: 43, entropyBeforeBits: 2, entropyAfterBits: 1, informationEnergyCostWh: 0.5, informationTimeCostSec: 3 }),
-      outcome({ endingBatteryWh: 4.2, energyUsedWh: 4.8, timeUsedSec: 43, entropyBeforeBits: 2, entropyAfterBits: 1, informationEnergyCostWh: 0.5, informationTimeCostSec: 3 })),
+      outcome({ endingBatteryWh: 4.2, energyUsedWh: 5.8, timeUsedSec: 43, entropyBeforeBits: 2, entropyAfterBits: 1, informationEnergyCostWh: 0.5, informationTimeCostSec: 3 }),
+      outcome({ endingBatteryWh: 4.2, energyUsedWh: 5.8, timeUsedSec: 43, entropyBeforeBits: 2, entropyAfterBits: 1, informationEnergyCostWh: 0.5, informationTimeCostSec: 3 })),
     action('unsafe-shortcut', 'continue',
       outcome({}),
       outcome({ safetyViolations: ['risk-limit-breached'] }))
