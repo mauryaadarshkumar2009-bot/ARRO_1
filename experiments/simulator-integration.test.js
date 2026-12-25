@@ -29,7 +29,7 @@ for (const token of [
   'arro-initial-route-quality.csv',
   'arro-headless-decision-traces.csv',
   'arro-headless-traversal-traces.csv',
-  'initialRouteEvaluation'
+  'routeEvaluation'
 ]) {
   assert.ok(html.includes(token), 'simulator integration must contain: ' + token);
 }
