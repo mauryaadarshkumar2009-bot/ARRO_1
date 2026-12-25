@@ -5183,6 +5183,15 @@ const py = ((midY - rect.top) / Math.max(rect.height, 1)) * 520;
  '. Negative values indicate lower values for adaptive. These are conditional descriptive comparisons, not causal effects.</p>'+
  '<p>Replans away count departures from the previous planned second road; they do not prove that adaptation caused a reversal. Energy and risk for incomplete missions are partial totals.</p>';
  }
+ function exportObjectRows(rows, filename) {
+ if (!rows || !rows.length) return;
+ const keys = Object.keys(rows[0]);
+ downloadCSV([keys, ...rows.map(row => keys.map(key => row[key] ?? ''))], filename);
+ }
+ document.getElementById('exportRouteQualityBtn').onclick=()=>exportObjectRows(lastRouteQualityRows,'arro-initial-route-quality.csv');
+ document.getElementById('exportDecisionTraceBtn').onclick=()=>exportObjectRows(lastDecisionTraceRows,'arro-headless-decision-traces.csv');
+ document.getElementById('exportTraversalTraceBtn').onclick=()=>exportObjectRows(lastTraversalTraceRows,'arro-headless-traversal-traces.csv');
+
  document.getElementById('exportMissionTraceBtn').onclick=()=>{
  if(!lastMissionTraceRows.length)return;
  const keys=Object.keys(lastMissionTraceRows[0]);
@@ -5223,6 +5232,38 @@ const py = ((midY - rect.top) / Math.max(rect.height, 1)) * 520;
  return { rows, activeRow, firstFeas };
  }
 
+ function renderRouteQualitySummary(routeRows) {
+ const host = document.getElementById('routeEvaluationSummary');
+ if (!host) return;
+ const groups = new Map();
+ routeRows.forEach(row => {
+ if (!groups.has(row.strategyId)) groups.set(row.strategyId, []);
+ groups.get(row.strategyId).push(row);
+ });
+ const average = (rows, field) => {
+ const values = rows.map(row => row[field]).filter(Number.isFinite);
+ return values.length ? (values.reduce((a,b) => a+b,0)/values.length).toFixed(2) : '—';
+ };
+ const body = Array.from(groups.entries()).map(([id, rows]) => {
+ const name = rows[0].strategyName;
+ const routes = rows.filter(row => row.routeCaptured && row.routeEdgeCount > 0);
+ const feasible = routes.filter(row => row.routeFeasible);
+ return '<tr><td><b>' + name + '</b></td><td>' + routes.length + '/' + rows.length +
+ '</td><td>' + feasible.length + '/' + routes.length +
+ '</td><td>' + average(routes,'distanceM') +
+ '</td><td>' + average(routes,'timeSec') +
+ '</td><td>' + average(routes,'groundTruthEnergyWh') +
+ '</td><td>' + average(routes,'cumulativeRisk') +
+ '</td><td>' + average(routes,'survivalProbability') + '</td></tr>';
+ }).join('');
+ host.innerHTML =
+ '<section class="panel" style="margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:10px">' +
+ '<h3 style="margin:0 0 7px">Initial route quality · common ground-truth snapshot</h3>' +
+ '<p class="small">Each algorithm’s first proposed route is scored against the same seed’s truth map using one evaluator. Values are averages over routes actually produced; infeasible routes remain counted. This is a route snapshot comparison, not whole-mission performance and not a time-varying hazard replay.</p>' +
+ '<div class="tablewrap"><table><thead><tr><th>Strategy</th><th>Routes produced</th><th>Evaluator-feasible</th><th>Distance (m)</th><th>Time (s)</th><th>Truth energy (Wh)</th><th>Log risk</th><th>Survival</th></tr></thead><tbody>' +
+ body + '</tbody></table></div></section>';
+ }
+
  async function runBenchmarkUI() {
  if (startNode == null || endNode == null) { showToast('Choose both places before running the comparison test.', [], true); return; }
  const benchBtn = document.getElementById('runBenchBtn');
@@ -5261,9 +5302,15 @@ const py = ((midY - rect.top) / Math.max(rect.height, 1)) * 520;
  }
 
  const trialRows = [];
+ const routeQualityRows = [];
+ const decisionTraceRows = [];
+ const traversalTraceRows = [];
  const adaptationRows = [];
  lastSensitivityRows = [];
  document.getElementById("exportSensitivityBtn").disabled = true;
+ document.getElementById("exportRouteQualityBtn").disabled = true;
+ document.getElementById("exportDecisionTraceBtn").disabled = true;
+ document.getElementById("exportTraversalTraceBtn").disabled = true;
  const rows = [];
  for (let sIdx = 0; sIdx < strats.length; sIdx++) {
  const st = strats[sIdx];
@@ -5282,8 +5329,28 @@ const py = ((midY - rect.top) / Math.max(rect.height, 1)) * 520;
  d.replannedAwayFromPreviousPlan = i > 0 && !!trace[i - 1].plannedSecondRoad && d.nextRoad !== trace[i - 1].plannedSecondRoad;
  });
  }
+ const routeEval = out.routeEvaluation;
+ routeQualityRows.push({
+ seed, strategyId: st.id, strategyName: st.name,
+ routeCaptured: out.initialRouteCaptured,
+ routeSignature: out.routeSignature,
+ routeEdgeCount: out.initialRoute.length,
+ routeFeasible: routeEval ? routeEval.feasible : false,
+ routeViolations: routeEval ? routeEval.violations.map(v => v.code).join('|') : 'NO_ROUTE_CAPTURE',
+ distanceM: routeEval ? routeEval.metrics.distanceM : null,
+ timeSec: routeEval ? routeEval.metrics.timeSec : null,
+ groundTruthEnergyWh: routeEval ? routeEval.metrics.energyWh : null,
+ remainingBatteryWh: routeEval ? routeEval.metrics.remainingBatteryWh : null,
+ cumulativeRisk: routeEval ? routeEval.metrics.cumulativeRisk : null,
+ survivalProbability: routeEval ? routeEval.metrics.survivalProbability : null
+ });
+ out.decisionTrace.forEach(row => decisionTraceRows.push(Object.assign({strategyName:st.name},row)));
+ out.traversalTrace.forEach(row => traversalTraceRows.push(Object.assign({strategyName:st.name},row)));
  trialRows.push({
  seed, strategyId: st.id, strategyName: st.name, status: out.status,
+ initialRouteCaptured: out.initialRouteCaptured,
+ initialRouteSignature: out.routeSignature,
+ initialRouteFeasible: routeEval ? routeEval.feasible : false,
  startNode, targetNode: endNode, mission, initialBatteryWh: battery0,
  maxFailureProbability: maxPFail, chanceAlpha, corrRho,
  timeSec: Number.isFinite(out.timeSec) ? out.timeSec : '',
@@ -5327,6 +5394,13 @@ const py = ((midY - rect.top) / Math.max(rect.height, 1)) * 520;
  document.getElementById('exportAdaptationBtn').disabled = adaptationRows.length === 0;
  lastBenchmarkRows = rows;
  lastBenchmarkTrialRows = trialRows;
+ lastRouteQualityRows = routeQualityRows;
+ lastDecisionTraceRows = decisionTraceRows;
+ lastTraversalTraceRows = traversalTraceRows;
+ renderRouteQualitySummary(routeQualityRows);
+ document.getElementById("exportRouteQualityBtn").disabled = routeQualityRows.length === 0;
+ document.getElementById("exportDecisionTraceBtn").disabled = decisionTraceRows.length === 0;
+ document.getElementById("exportTraversalTraceBtn").disabled = traversalTraceRows.length === 0;
  lastBenchmarkPaired = paired;
  document.getElementById('exportBenchBtn').disabled = false;
  document.getElementById('exportTrialsBtn').disabled = false;
@@ -5869,8 +5943,8 @@ const keys = Object.keys(lastRiskFloorAblationRows[0]);
  }
  else skipped.push({filename:'arro-v17-monte-carlo-benchmark.csv',reason:'Run Benchmark first'});
  if (lastBenchmarkTrialRows) add([
- ['Seed','Strategy ID','Strategy','Status','Start Node','Target Node','Mission','Initial Battery (Wh)','Max Failure Probability','Chance Alpha','Noise Corr Rho','Time (s)','Energy (Wh)','Survival Probability'],
- ...lastBenchmarkTrialRows.map(r => [r.seed,r.strategyId,r.strategyName,r.status,r.startNode,r.targetNode,r.mission,r.initialBatteryWh,r.maxFailureProbability,r.chanceAlpha,r.corrRho,r.timeSec,r.energyWh,r.survivalProbability])
+ ['Seed','Strategy ID','Strategy','Status','Start Node','Target Node','Mission','Initial Battery (Wh)','Max Failure Probability','Chance Alpha','Noise Corr Rho','Time (s)','Energy (Wh)','Survival Probability','Initial Route Captured','Initial Route Signature','Initial Route Evaluator Feasible'],
+ ...lastBenchmarkTrialRows.map(r => [r.seed,r.strategyId,r.strategyName,r.status,r.startNode,r.targetNode,r.mission,r.initialBatteryWh,r.maxFailureProbability,r.chanceAlpha,r.corrRho,r.timeSec,r.energyWh,r.survivalProbability,r.initialRouteCaptured,r.initialRouteSignature,r.initialRouteFeasible])
  ], 'arro-v17-phase1M-trial-level-results.csv');
  else skipped.push({filename:'arro-v17-phase1M-trial-level-results.csv',reason:'Run Benchmark first'});
  if (lastBenchmarkPaired) {
@@ -5900,6 +5974,9 @@ const keys = Object.keys(lastRiskFloorAblationRows[0]);
  addObjectRows(lastAdaptationRows,'arro-v17-phase1M1-adaptation-diagnostics.csv',keys);
  } else skipped.push({filename:'arro-v17-phase1M1-adaptation-diagnostics.csv',reason:'Run Benchmark first'});
  addObjectRows(lastMissionTraceRows,'arro-v17-phase1M1-mission-trace.csv');
+ addObjectRows(lastRouteQualityRows,'arro-initial-route-quality.csv');
+ addObjectRows(lastDecisionTraceRows,'arro-headless-decision-traces.csv');
+ addObjectRows(lastTraversalTraceRows,'arro-headless-traversal-traces.csv');
  const manifest = [
  ['Filename','Included','Data rows','Reason'],
  ...files.map(f=>[f.filename,'YES',f.rows,'']),
@@ -6317,8 +6394,8 @@ const keys = Object.keys(lastRiskFloorAblationRows[0]);
  document.getElementById('exportTrialsBtn').onclick = () => {
  if (!lastBenchmarkTrialRows) return;
  downloadCSV([
- ['Seed','Strategy ID','Strategy','Status','Start Node','Target Node','Mission','Initial Battery (Wh)','Max Failure Probability','Chance Alpha','Noise Corr Rho','Time (s)','Energy (Wh)','Survival Probability'],
- ...lastBenchmarkTrialRows.map(r => [r.seed,r.strategyId,r.strategyName,r.status,r.startNode,r.targetNode,r.mission,r.initialBatteryWh,r.maxFailureProbability,r.chanceAlpha,r.corrRho,r.timeSec,r.energyWh,r.survivalProbability])
+ ['Seed','Strategy ID','Strategy','Status','Start Node','Target Node','Mission','Initial Battery (Wh)','Max Failure Probability','Chance Alpha','Noise Corr Rho','Time (s)','Energy (Wh)','Survival Probability','Initial Route Captured','Initial Route Signature','Initial Route Evaluator Feasible'],
+ ...lastBenchmarkTrialRows.map(r => [r.seed,r.strategyId,r.strategyName,r.status,r.startNode,r.targetNode,r.mission,r.initialBatteryWh,r.maxFailureProbability,r.chanceAlpha,r.corrRho,r.timeSec,r.energyWh,r.survivalProbability,r.initialRouteCaptured,r.initialRouteSignature,r.initialRouteFeasible])
  ], 'arro-v17-phase1M-trial-level-results.csv');
  };
  document.getElementById('exportEnergyCalibrationBtn').onclick = () => {
