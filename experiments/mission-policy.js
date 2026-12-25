@@ -37,6 +37,29 @@
     }
     if (totalPriority <= 0) throw new TypeError('At least one task with positive priority is required');
 
+    const taskById = new Map(mission.tasks.map(task => [String(task.id), task]));
+    for (const task of mission.tasks) {
+      const dependencies = task.dependencies == null ? [] : task.dependencies;
+      if (!Array.isArray(dependencies)) throw new TypeError('task.dependencies must be an array');
+      for (const dependency of dependencies) {
+        const dependencyId = String(dependency);
+        if (!ids.has(dependencyId) || dependencyId === String(task.id)) {
+          throw new TypeError('Task dependency must reference a different existing task: ' + dependencyId);
+        }
+      }
+    }
+    const visiting = new Set(), visited = new Set();
+    function visitTask(id) {
+      if (visiting.has(id)) throw new TypeError('Mission task dependencies contain a cycle');
+      if (visited.has(id)) return;
+      visiting.add(id);
+      const task = taskById.get(id);
+      for (const dependency of (task.dependencies || [])) visitTask(String(dependency));
+      visiting.delete(id);
+      visited.add(id);
+    }
+    for (const id of ids) visitTask(id);
+
     const c = mission.constraints || {};
     requireFinite(c.reserveWh, 'constraints.reserveWh', 0);
     requireFinite(c.maxCumulativeRisk, 'constraints.maxCumulativeRisk', 0);
@@ -101,10 +124,19 @@
     const timeUsedSec = requireFinite(outcome.timeUsedSec, 'outcome.timeUsedSec', 0);
     const endingBatteryWh = requireFinite(outcome.endingBatteryWh, 'outcome.endingBatteryWh', 0);
     const cumulativeRisk = requireFinite(outcome.cumulativeRisk, 'outcome.cumulativeRisk', 0);
+    const initialRisk = requireFinite(state.cumulativeRisk == null ? 0 : state.cumulativeRisk, 'state.cumulativeRisk', 0);
     const completed = new Set((outcome.completedTaskIds || []).map(String));
 
     for (const id of completed) {
       if (!taskIds.has(id)) reasons.push('UNKNOWN_COMPLETED_TASK:' + id);
+    }
+    if (Math.abs((state.batteryWh - energyUsedWh) - endingBatteryWh) > 1e-6) {
+      reasons.push('BATTERY_ACCOUNTING_MISMATCH');
+    }
+    if (cumulativeRisk + 1e-12 < initialRisk) reasons.push('CUMULATIVE_RISK_DECREASED');
+    const forbidden = new Set((c.forbiddenRegions || []).map(String));
+    for (const region of (outcome.enteredRegions || []).map(String)) {
+      if (forbidden.has(region)) reasons.push('FORBIDDEN_REGION_ENTRY:' + region);
     }
     if (Array.isArray(outcome.safetyViolations) && outcome.safetyViolations.length) {
       for (const violation of outcome.safetyViolations) reasons.push('HARD_SAFETY:' + String(violation));
@@ -119,6 +151,16 @@
       reasons.push('MISSING_TERMINAL_SAFETY_ASSESSMENT');
     }
 
+    const taskMap = new Map(mission.tasks.map(task => [String(task.id), task]));
+    for (const id of completed) {
+      const task = taskMap.get(id);
+      if (!task) continue;
+      for (const dependency of (task.dependencies || [])) {
+        if (!completed.has(String(dependency))) {
+          reasons.push('TASK_DEPENDENCY_UNSATISFIED:' + id + ':' + String(dependency));
+        }
+      }
+    }
     const requiredComplete = mission.tasks.filter(t => t.required)
       .every(t => completed.has(String(t.id)));
     const missionCompleted = requiredComplete &&
@@ -126,7 +168,10 @@
 
     let taskPriorityScore = 0;
     for (const task of mission.tasks) {
-      if (completed.has(String(task.id))) taskPriorityScore += task.priority;
+      if (completed.has(String(task.id)) &&
+        (task.dependencies || []).every(dependency => completed.has(String(dependency)))) {
+        taskPriorityScore += task.priority;
+      }
     }
     taskPriorityScore /= mission.tasks.reduce((sum, task) => sum + task.priority, 0);
 
@@ -303,12 +348,10 @@
         energyCostWh: action.expectedEnergyWh - baseline.expectedEnergyWh,
         timeCostSec: action.expectedTimeSec - baseline.expectedTimeSec
       } : null;
-      const improves = delta && (
-        delta.completionProbability > 1e-9 ||
-        (Math.abs(delta.completionProbability) <= 1e-9 && delta.taskPriorityScore > 1e-9) ||
-        (Math.abs(delta.completionProbability) <= 1e-9 &&
-          Math.abs(delta.taskPriorityScore) <= 1e-9 && delta.safeTerminalProbability > 1e-9)
-      );
+      // Use the same lexicographic mission/resource ordering as action selection.
+      // This allows sensing to qualify when it improves safe resource margin or cost
+      // without inventing a universal scalar utility.
+      const improves = delta && compareActions(action, baseline) < -1e-9;
       action.valueOfInformation = {
         comparableBaselineActionId: baseline ? baseline.id : null,
         deltas: delta,
