@@ -5268,7 +5268,9 @@ const py = ((midY - rect.top) / Math.max(rect.height, 1)) * 520;
  const name = rows[0].strategyName;
  const routes = rows.filter(row => row.routeCaptured && row.routeEdgeCount > 0);
  const feasible = routes.filter(row => row.routeFeasible);
- return '<tr><td><b>' + name + '</b></td><td>' + routes.length + '/' + rows.length +
+ return '<tr><td><b>' + name + '</b></td><td>' + rows[0].comparisonRole +
+ '</td><td>' + rows[0].informationSet +
+ '</td><td>' + routes.length + '/' + rows.length +
  '</td><td>' + feasible.length + '/' + routes.length +
  '</td><td>' + average(routes,'distanceM') +
  '</td><td>' + average(routes,'timeSec') +
@@ -5279,8 +5281,8 @@ const py = ((midY - rect.top) / Math.max(rect.height, 1)) * 520;
  host.innerHTML =
  '<section class="panel" style="margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:10px">' +
  '<h3 style="margin:0 0 7px">Initial route quality · common ground-truth snapshot</h3>' +
- '<p class="small">Each algorithm’s first proposed route is scored against the same seed’s truth map using one evaluator. Values are averages over routes actually produced; infeasible routes remain counted. This is a route snapshot comparison, not whole-mission performance and not a time-varying hazard replay.</p>' +
- '<div class="tablewrap"><table><thead><tr><th>Strategy</th><th>Routes produced</th><th>Evaluator-feasible</th><th>Distance (m)</th><th>Time (s)</th><th>Truth energy (Wh)</th><th>Log risk</th><th>Survival</th></tr></thead><tbody>' +
+ '<p class="small">Each algorithm’s first proposed route is scored against the same seed’s truth map using one evaluator. Every non-oracle policy receives the same initial adjacent-road observations. The oracle sees full truth and is a reference only, not a fair baseline. Open-loop and legacy Dijkstra references do not enforce the same battery constraint as the primary fixed-versus-adaptive pair. Values are averages over routes actually produced; infeasible routes remain counted. This is a static route snapshot comparison, not whole-mission performance or a time-varying hazard replay.</p>' +
+ '<div class="tablewrap"><table><thead><tr><th>Strategy</th><th>Comparison role</th><th>Initial information</th><th>Routes produced</th><th>Evaluator-feasible</th><th>Distance (m)</th><th>Time (s)</th><th>Truth energy (Wh)</th><th>Log risk</th><th>Survival</th></tr></thead><tbody>' +
  body + '</tbody></table></div></section>';
  }
 
