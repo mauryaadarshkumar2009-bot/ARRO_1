@@ -24,7 +24,8 @@ node experiments/route-evaluation.test.js
 - Each action is evaluated across the same matched scenario IDs and probabilities.
 - Hard constraint failures reject an action; they are not offset by shorter time or lower energy.
 - Admissible actions are ranked lexicographically: mission completion probability, declared task-priority score, safe-terminal probability, ending battery, time and energy.
-- Information gathering is only considered worthwhile when it has positive expected entropy reduction, stays within the mission-declared information budget and improves completion probability, task-priority value or safe-terminal probability over the best admissible non-information action.
+- Information gathering is only considered worthwhile when it has positive expected entropy reduction, stays within the mission-declared information budget, and improves the same lexicographic mission/resource ordering over the best admissible non-information action. Each forecast must report sensing energy/time separately from downstream mission energy/time.
+- Battery accounting is checked: ending battery must equal current battery minus forecast energy use. Optional task dependencies are validated and enforced when scoring completed tasks.
 - Every selection returns a structured decision log including rejected actions and reasons.
 
 This is a forecast-outcome evaluator, not a trained predictor, a complete POMDP solver or a live robot controller. It depends on calibrated forecasts and correctly supplied candidate-action outcomes. It deliberately does not invent weights when mission priorities are missing.
