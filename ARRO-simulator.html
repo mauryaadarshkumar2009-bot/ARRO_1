@@ -1865,6 +1865,13 @@ const roadKeyOf = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
  let initialRoute = null, initialEstimate = null;
  const decisionTrace = [], traversalTrace = [];
  const finish = status => {
+ if (!decisionTrace.length) {
+ decisionTrace.push({
+ seed, strategy, step: 0, currentNode: cur, batteryWh: bRem, elapsedTimeSec: tTot,
+ plannedRoute: [], plannedRouteSignature: '', selectedEdge: '', action: status,
+ observedEdgeCount: belief.edges.filter(e => e.observed).length
+ });
+ }
  const routeEvaluation = initialRoute !== null && typeof window !== 'undefined' && window.ARROEvaluation
  ? window.ARROEvaluation.evaluateRouteSnapshot({
  route: initialRoute, truthEdges: truth.edges, origin: start, destination: target,
