@@ -5355,6 +5355,13 @@ const py = ((midY - rect.top) / Math.max(rect.height, 1)) * 520;
  routeCaptured: out.initialRouteCaptured,
  routeSignature: out.routeSignature,
  routeEdgeCount: out.initialRoute.length,
+ informationSet: st.id === 'oracle' ? 'FULL_TRUTH_ORACLE' : 'SAME_INITIAL_ADJACENT_OBSERVATIONS',
+ comparisonRole: st.id === 'reactive_rcsp_fixed' ? 'Primary fixed-weight control'
+ : st.id === 'reactive_rcsp_adaptive' ? 'ARRO adaptive candidate'
+ : st.id === 'oracle' ? 'Full-information reference; not a fair baseline'
+ : st.id === 'static_fixed' ? 'Open-loop reference; no battery-constrained RCSP'
+ : st.id === 'reactive_fixed' ? 'Reactive reference; no remaining-battery constraint'
+ : 'Research comparator',
  routeFeasible: routeEval ? routeEval.feasible : false,
  routeViolations: routeEval ? routeEval.violations.map(v => v.code).join('|') : 'NO_ROUTE_CAPTURE',
  distanceM: routeEval ? routeEval.metrics.distanceM : null,
