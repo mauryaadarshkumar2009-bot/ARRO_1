@@ -1888,13 +1888,25 @@ const roadKeyOf = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
  };
 
  if (strategy === 'static_fixed') {
+ // Match the initial local sensing available to every non-oracle policy.
+ const initialAdjacentRoads = new Set(belief.out[cur].map(e => e.roadKey));
+ let initialBeliefChanged = false;
+ for (let i = 0; i < belief.edges.length; i++) {
+ const be = belief.edges[i];
+ if (initialAdjacentRoads.has(be.roadKey) && !be.observed) {
+ belief.edges[i] = { ...truth.byDir.get(be.dirKey), observed: true };
+ initialBeliefChanged = true;
+ }
+ }
+ if (initialBeliefChanged) belief = buildAdjacency(belief.edges, nList.length);
  const p = solveDijkstra(belief, cur, target, e => edgeCost(e, fixedW), maxPFail, null);
  initialRoute = p.map(e => e.dirKey);
  initialEstimate = p.length ? pathMetrics(p, nList) : null;
  decisionTrace.push({seed,strategy,step:0,currentNode:cur,batteryWh:bRem,elapsedTimeSec:tTot,
  plannedRoute:[...initialRoute],plannedRouteSignature:initialRoute.join('|'),
  selectedEdge:initialRoute[0] || '',action:p.length?'MOVE':'NO_ROUTE',
- observedEdgeCount:belief.edges.filter(e=>e.observed).length});
+ observedEdgeCount:belief.edges.filter(e=>e.observed).length,
+ informationSet: strategy === 'oracle' ? 'FULL_TRUTH_ORACLE' : 'SAME_INITIAL_ADJACENT_OBSERVATIONS'});
  if (!p.length) return finish('NO_PATH');
  for (let step=0;step<p.length;step++) {
  const stepEdge=p[step],act=truth.byDir.get(stepEdge.dirKey);
@@ -2017,7 +2029,8 @@ const roadKeyOf = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
  decisionTrace.push({seed,strategy,step:iter,currentNode:cur,batteryWh:bRem,elapsedTimeSec:tTot,
  plannedRoute:p.map(e=>e.dirKey),plannedRouteSignature:p.map(e=>e.dirKey).join('|'),
  selectedEdge:p[0]?.dirKey || '',action:p.length?'MOVE':'NO_ROUTE',
- observedEdgeCount:belief.edges.filter(e=>e.observed).length});
+ observedEdgeCount:belief.edges.filter(e=>e.observed).length,
+ informationSet: strategy === 'oracle' ? 'FULL_TRUTH_ORACLE' : 'SAME_INITIAL_ADJACENT_OBSERVATIONS'});
  if (!p.length) return finish((['reactive_rcsp_fixed','reactive_rcsp_adaptive','reactive_rcsp_expected','reactive_rcsp_chance','experimental_forecast'].includes(strategy)) ? 'SAFE_ABORT' : 'NO_PATH');
  // Adjacent roads were synced from truth before planning.
  const act = truth.byDir.get(p[0].dirKey);
