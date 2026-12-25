@@ -789,10 +789,15 @@ th{color:#9fb3ca;font-weight:600;background:#101c2e}
  <label class="small" for="benchCorr">Noise corr &rho;</label><select id="benchCorr" aria-label="Cross-edge energy noise correlation rho" title="Shared storm factor correlation across segments (0 = independent)"><option value="0" selected>&rho; = 0.0 (Independent)</option><option value="0.3">&rho; = 0.3 (Moderate)</option><option value="0.6">&rho; = 0.6 (Severe)</option></select>
  <button id="runBenchBtn" class="primary" type="button">Run Benchmark</button>
  <button id="exportBenchBtn" type="button" disabled>Export Benchmark CSV</button><button id="exportTrialsBtn" type="button" disabled>Export Trial-Level CSV</button><button id="exportPairedBtn" type="button" disabled>Export Paired Comparison CSV</button><button id="exportAdaptationBtn" type="button" disabled>Export Adaptation Diagnostics CSV</button><button id="exportSensitivityBtn" type="button" disabled>Export Weight Sensitivity CSV</button><button id="exportMissionTraceBtn" type="button" disabled>Export Mission Trace CSV</button>
+ <button id="exportRouteQualityBtn" type="button" disabled>Export Initial Route Scores CSV</button>
+ <button id="exportDecisionTraceBtn" type="button" disabled>Export All Decisions CSV</button>
+ <button id="exportTraversalTraceBtn" type="button" disabled>Export All Traversals CSV</button>
  </div>
  </div>
  <div id="chanceEnvelopeSummary" class="small" style="margin-top:8px"></div>
- <div id="missionTraceSummary" class="small"></div><div class="tablewrap" id="benchTableWrap" style="margin-top:10px">
+ <div id="missionTraceSummary" class="small"></div>
+ <div id="routeEvaluationSummary" class="small" style="margin-top:8px"></div>
+ <div class="tablewrap" id="benchTableWrap" style="margin-top:10px">
  <p class="small">Run a benchmark to compare 7 distinct strategies. The fixed-weight and adaptive-weight variance-penalised battery-RCSP pair is the primary matched comparison; identical seed numbers are used across strategies.</p>
  </div>
  <div class="pareto-box" style="margin-top:10px">
@@ -872,6 +877,8 @@ th{color:#9fb3ca;font-weight:600;background:#101c2e}
  <span id="allCsvExportStatus" aria-live="polite">Collects CSV datasets generated in this browser session.</span>
 </div>
 
+<script src="experiments/route-evaluation.js"></script>
+<script src="experiments/mission-policy.js"></script>
 <script>
 (() => {
  // =========================================================================
@@ -1855,24 +1862,55 @@ const roadKeyOf = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
  const baseW = mission === 'custom' ? [...customWeights] : MISSION_PROFILES[mission].w;
  const fixedW = [0.25, 0.25, 0.25, 0.25];
  let cur = start, bRem = battery0, tTot = 0, eTot = 0, rTot = 0;
+ let initialRoute = null, initialEstimate = null;
+ const decisionTrace = [], traversalTrace = [];
+ const finish = status => {
+ const routeEvaluation = initialRoute !== null && typeof window !== 'undefined' && window.ARROEvaluation
+ ? window.ARROEvaluation.evaluateRouteSnapshot({
+ route: initialRoute, truthEdges: truth.edges, origin: start, destination: target,
+ initialBatteryWh: battery0, reserveWh: 0, maxCumulativeRisk: Number.MAX_VALUE,
+ maxEdgeFailureProbability: maxPFail, plannerEstimate: initialEstimate
+ }) : null;
+ return {
+ status, timeSec: tTot, energyWh: eTot, survivalProb: Math.exp(-rTot),
+ initialRouteCaptured: initialRoute !== null,
+ initialRoute: initialRoute ? [...initialRoute] : [],
+ routeSignature: initialRoute ? initialRoute.join('|') : '',
+ routeEvaluation, decisionTrace: decisionTrace.slice(), traversalTrace: traversalTrace.slice()
+ };
+ };
 
  if (strategy === 'static_fixed') {
  const p = solveDijkstra(belief, cur, target, e => edgeCost(e, fixedW), maxPFail, null);
- if (!p.length) return { status: 'NO_PATH' };
- for (const stepEdge of p) {
- const act = truth.byDir.get(stepEdge.dirKey);
- if (act.closed) return { status: 'BLOCKED' };
- const visitIndex = nextVisitIndex(act);
- const actualEnergyWh = sampleActualEnergyWh(act, seed, visitIndex, corrRho);
- bRem -= actualEnergyWh; eTot += actualEnergyWh; tTot += act.timeSec; rTot += act.risk;
- if (bRem < -1e-9) return { status: 'STRANDED' };
- if (rollHazard(act, visitIndex) < act.pFail) return { status: 'HAZARD_FAIL' };
+ initialRoute = p.map(e => e.dirKey);
+ initialEstimate = p.length ? pathMetrics(p, nList) : null;
+ decisionTrace.push({seed,strategy,step:0,currentNode:cur,batteryWh:bRem,elapsedTimeSec:tTot,
+ plannedRoute:[...initialRoute],plannedRouteSignature:initialRoute.join('|'),
+ selectedEdge:initialRoute[0] || '',action:p.length?'MOVE':'NO_ROUTE',
+ observedEdgeCount:belief.edges.filter(e=>e.observed).length});
+ if (!p.length) return finish('NO_PATH');
+ for (let step=0;step<p.length;step++) {
+ const stepEdge=p[step],act=truth.byDir.get(stepEdge.dirKey);
+ if (act.closed) {
+ traversalTrace.push({seed,strategy,step,edgeId:act.dirKey,from:act.from,to:act.to,departureTimeSec:tTot,status:'BLOCKED'});
+ return finish('BLOCKED');
  }
- return { status: 'COMPLETED', timeSec: tTot, energyWh: eTot, survivalProb: Math.exp(-rTot) };
+ const visitIndex=nextVisitIndex(act);
+ const actualEnergyWh=sampleActualEnergyWh(act,seed,visitIndex,corrRho);
+ const hazardFailed=rollHazard(act,visitIndex)<act.pFail;
+ traversalTrace.push({seed,strategy,step,edgeId:act.dirKey,from:act.from,to:act.to,visitIndex,
+ departureTimeSec:tTot,arrivalTimeSec:tTot+act.timeSec,timeSec:act.timeSec,
+ expectedEnergyWh:act.energyWh,actualEnergyWh:actualEnergyWh,risk:act.risk,
+ failureProbability:act.pFail,hazardFailed:hazardFailed,status:'TRAVERSED'});
+ bRem-=actualEnergyWh;eTot+=actualEnergyWh;tTot+=act.timeSec;rTot+=act.risk;
+ if(bRem < -1e-9)return finish('STRANDED');
+ if(hazardFailed)return finish('HAZARD_FAIL');
+ }
+ return finish('COMPLETED');
  }
 
  for (let iter = 0; iter < 120; iter++) {
- if (cur === target) return { status: 'COMPLETED', timeSec: tTot, energyWh: eTot, survivalProb: Math.exp(-rTot) };
+ if (cur === target) return finish('COMPLETED');
 
  if (strategy !== 'oracle') {
  const adjRoads = new Set(belief.out[cur].map(e => e.roadKey));
@@ -1896,7 +1934,7 @@ const roadKeyOf = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
  p = solveRCSP(belief, cur, target, baseW, maxPFail, bRem, null, 0);
  } else if (strategy === 'reactive_rcsp_expected' || strategy === 'reactive_rcsp_chance') {
  const hE = minEnergyToGoal(belief, target, maxPFail, null);
- if (!Number.isFinite(hE[cur]) || hE[cur] > bRem + 1e-9) return { status: 'SAFE_ABORT' };
+ if (!Number.isFinite(hE[cur]) || hE[cur] > bRem + 1e-9) return finish('SAFE_ABORT');
  const wTest = [...baseW];
  if (strategy === 'reactive_rcsp_expected' || strategy === 'reactive_rcsp_chance') wTest[3] = 0;
  p = strategy === 'reactive_rcsp_chance'
@@ -1904,11 +1942,11 @@ const roadKeyOf = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
  : solveRCSP(belief, cur, target, wTest, maxPFail, bRem, null, 0);
  } else if (strategy === 'experimental_forecast') {
  const forecast=forecastMissionPath(belief,cur,target,baseW,maxPFail,bRem);
- if(!forecast.path.length) return {status:forecast.limited?'SEARCH_LIMIT':'FORECAST_NO_PATH'};
+ if(!forecast.path.length) return finish(forecast.limited?'SEARCH_LIMIT':'FORECAST_NO_PATH');
  p=forecast.path;
  } else if (strategy === 'reactive_rcsp_fixed' || strategy === 'reactive_rcsp_adaptive') {
  const hE = minEnergyToGoal(belief, target, maxPFail, null);
- if (!Number.isFinite(hE[cur]) || hE[cur] > bRem + 1e-9) return { status: 'SAFE_ABORT' };
+ if (!Number.isFinite(hE[cur]) || hE[cur] > bRem + 1e-9) return finish('SAFE_ABORT');
  const routeWeights = strategy === 'reactive_rcsp_adaptive'
  ? adaptWeights(baseW, bRem, hE[cur], adaptationConfig)
  : baseW;
@@ -1916,7 +1954,7 @@ const roadKeyOf = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
  // replanning and zero risk buffer. The only changed factor is weights.
  const solveStats = {};
  p = solveRCSP(belief, cur, target, routeWeights, maxPFail, bRem, null, 0, solveStats);
- if (!p.length && solveStats.status === 'SEARCH_LIMIT') return { status: 'SEARCH_LIMIT' };
+ if (!p.length && solveStats.status === 'SEARCH_LIMIT') return finish('SEARCH_LIMIT');
  if (diagnostics) {
  // Counterfactual: same state and constraints, fixed weights only.
  const fixedPath = strategy === 'reactive_rcsp_adaptive'
@@ -1962,15 +2000,28 @@ const roadKeyOf = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
  });
  }
  } else {
- return { status: 'INVALID_STRATEGY' };
+ return finish('INVALID_STRATEGY');
  }
 
- if (!p.length) return { status: (['reactive_rcsp_fixed','reactive_rcsp_adaptive','reactive_rcsp_expected','reactive_rcsp_chance','experimental_forecast'].includes(strategy)) ? 'SAFE_ABORT' : 'NO_PATH' };
- // Adjacent roads were synced from truth before planning, so p[0] is guaranteed open.
+ if (initialRoute === null) {
+ initialRoute = p.map(e => e.dirKey);
+ initialEstimate = p.length ? pathMetrics(p,nList) : null;
+ }
+ decisionTrace.push({seed,strategy,step:iter,currentNode:cur,batteryWh:bRem,elapsedTimeSec:tTot,
+ plannedRoute:p.map(e=>e.dirKey),plannedRouteSignature:p.map(e=>e.dirKey).join('|'),
+ selectedEdge:p[0]?.dirKey || '',action:p.length?'MOVE':'NO_ROUTE',
+ observedEdgeCount:belief.edges.filter(e=>e.observed).length});
+ if (!p.length) return finish((['reactive_rcsp_fixed','reactive_rcsp_adaptive','reactive_rcsp_expected','reactive_rcsp_chance','experimental_forecast'].includes(strategy)) ? 'SAFE_ABORT' : 'NO_PATH');
+ // Adjacent roads were synced from truth before planning.
  const act = truth.byDir.get(p[0].dirKey);
 
  const visitIndex = nextVisitIndex(act);
  const actualEnergyWh = sampleActualEnergyWh(act, seed, visitIndex, corrRho);
+ const hazardFailed = rollHazard(act,visitIndex)<act.pFail;
+ traversalTrace.push({seed,strategy,step:iter,edgeId:act.dirKey,from:act.from,to:act.to,visitIndex,
+ departureTimeSec:tTot,arrivalTimeSec:tTot+act.timeSec,timeSec:act.timeSec,
+ expectedEnergyWh:act.energyWh,actualEnergyWh:actualEnergyWh,risk:act.risk,
+ failureProbability:act.pFail,hazardFailed:hazardFailed,status:'TRAVERSED'});
  if (diagnostics && diagnostics.length) {
  const last = diagnostics[diagnostics.length - 1];
  if (last.seed === seed && last.strategy === strategy && last.step === iter) { last.actualNextEnergyWh = actualEnergyWh;
@@ -1978,11 +2029,11 @@ const roadKeyOf = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
  last.actualNextRoad = act.dirKey; }
  }
  bRem -= actualEnergyWh; eTot += actualEnergyWh; tTot += act.timeSec; rTot += act.risk;
- if (bRem < -1e-9) return { status: 'STRANDED' };
- if (rollHazard(act, visitIndex) < act.pFail) return { status: 'HAZARD_FAIL' };
+ if (bRem < -1e-9) return finish('STRANDED');
+ if (hazardFailed) return finish('HAZARD_FAIL');
  cur = act.to;
  }
- return { status: 'TIMEOUT' };
+ return finish('TIMEOUT');
  }
 
  // =========================================================================
@@ -2111,6 +2162,9 @@ const roadKeyOf = (a, b) => (a < b ? `${a}-${b}` : `${b}-${a}`);
  let lastAdaptationRows = null;
  let lastSensitivityRows = [];
  let lastMissionTraceRows = [];
+ let lastRouteQualityRows = [];
+ let lastDecisionTraceRows = [];
+ let lastTraversalTraceRows = [];
  let lastNormSweepRows = [];
  let lastCorrStressRows = [];
  let lastGenScaleRows = [];
