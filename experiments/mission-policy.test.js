@@ -51,8 +51,8 @@ const result = evaluateDecision({
       outcome({ completedTaskIds: ['rescue'] }),
       outcome({ terminalNode: 'SAFE_ZONE', completedTaskIds: [], timeUsedSec: 50 })),
     action('sense-then-route', 'gather_information',
-      outcome({ endingBatteryWh: 4.2, energyUsedWh: 4.8, timeUsedSec: 43, entropyBeforeBits: 2, entropyAfterBits: 1 }),
-      outcome({ endingBatteryWh: 4.2, energyUsedWh: 4.8, timeUsedSec: 43, entropyBeforeBits: 2, entropyAfterBits: 1 })),
+      outcome({ endingBatteryWh: 4.2, energyUsedWh: 4.8, timeUsedSec: 43, entropyBeforeBits: 2, entropyAfterBits: 1, informationEnergyCostWh: 0.5, informationTimeCostSec: 3 }),
+      outcome({ endingBatteryWh: 4.2, energyUsedWh: 4.8, timeUsedSec: 43, entropyBeforeBits: 2, entropyAfterBits: 1, informationEnergyCostWh: 0.5, informationTimeCostSec: 3 })),
     action('unsafe-shortcut', 'continue',
       outcome({}),
       outcome({ safetyViolations: ['risk-limit-breached'] }))
@@ -89,8 +89,8 @@ const noInfo = evaluateDecision({
   actions: [
     action('continue', 'continue', outcome(), outcome()),
     action('sense', 'gather_information',
-      outcome({ entropyBeforeBits: 1, entropyAfterBits: 1 }),
-      outcome({ entropyBeforeBits: 1, entropyAfterBits: 1 }))
+      outcome({ entropyBeforeBits: 1, entropyAfterBits: 1, informationEnergyCostWh: 0.5, informationTimeCostSec: 2 }),
+      outcome({ entropyBeforeBits: 1, entropyAfterBits: 1, informationEnergyCostWh: 0.5, informationTimeCostSec: 2 }))
   ]
 });
 assert.equal(noInfo.selectedAction.id, 'continue');
