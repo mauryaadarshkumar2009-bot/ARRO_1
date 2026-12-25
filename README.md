@@ -19,7 +19,7 @@ ARRO investigates:
 
 The repository includes a browser-based simulator in `ARRO-simulator.html`. Open it in a modern browser to explore the simulation.
 
-The simulator includes terrain visualisation, route comparisons, battery and energy modelling, hazard and uncertainty modelling, mission simulation and data-export functionality.
+The headless benchmark runs each strategy in an independently initialised episode using matched scenario seeds and common initial conditions. It captures each strategy’s first route, scores that route against the same seed’s ground-truth snapshot, and exports decision and traversal traces for all benchmark strategies. Route-quality results are displayed separately from whole-mission outcomes.
 
 ## Research status
 
@@ -27,14 +27,17 @@ ARRO is an ongoing experimental project. Its current environment is synthetic. V
 
 The current route-planning work provides a foundation for further investigation. A proposed research direction is **adaptive mission-level decision-making**: reconsidering whether to continue, reroute, gather information, retreat or safely terminate a mission as conditions change.
 
-This decision-making layer is a proposed research direction. It should not be interpreted as a completed, integrated or validated capability.
+A standalone mission-policy prototype now evaluates candidate actions from planner-belief forecast outcomes, enforces declared safety/resource constraints, handles task priorities and dependencies, and assesses whether information gathering improves the mission decision. It is experimental and is not yet connected to the live controller or headless benchmark.
 
 ## Repository structure
 
-- `ARRO-simulator.html` — browser-based simulator.
+- `ARRO-simulator.html` — browser-based simulator and matched-seed benchmark with initial-route scoring and per-strategy traces.
+- `experiments/route-evaluation.js` — common ground-truth snapshot route evaluator.
+- `experiments/mission-policy.js` — standalone future-aware mission decision prototype.
+- `experiments/*.test.js` — executable unit tests for route evaluation, mission decisions and the earlier lookahead prototype.
+- `experiments/evaluation-and-mission-policy.md` — prototype scope, assumptions and test commands.
 - `docs/research-overview.md` — research question, model and limitations.
-- `docs/mission-planning-roadmap.md` — proposed mission-planning direction.
-- `experiments/` — experimental prototypes, tests and preliminary reports.
+- `docs/mission-planning-roadmap.md` — mission-planning architecture and integration gates.
 
 ## Limitations and research integrity
 
@@ -42,6 +45,10 @@ This decision-making layer is a proposed research direction. It should not be in
 - Simulation parameters are not calibrated against a real vehicle.
 - Synthetic hazard probabilities are not validated real-world failure frequencies.
 - Independence assumptions may not represent real correlated environmental events.
+- The current matched-seed world model is static in road condition. Stochastic energy and failure draws are keyed by scenario, directed edge and visit index, not absolute simulation time; this is not a time-varying hazard timeline.
+- Initial route scoring is a frozen ground-truth snapshot, not a time-indexed replay. It does not prove end-to-end mission superiority.
+- The full-information oracle and legacy non-battery-constrained references are not fair primary comparators; the fixed-weight versus adaptive-weight battery-RCSP pair is the primary controlled comparison.
+- The mission-policy prototype consumes forecast outcomes supplied by a belief-based forecaster. The forecaster, candidate-action generator and execution adapter are not integrated.
 - Experimental pilots and prototypes are exploratory, not confirmatory evidence.
 - Simulation performance does not establish real-world reliability.
 

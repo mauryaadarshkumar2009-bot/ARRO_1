@@ -1,0 +1,30 @@
+name: ARRO research prototype tests
+
+on:
+  push:
+    branches: [main, "research/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Test route evaluator
+        run: node experiments/route-evaluation.test.js
+      - name: Test mission decision policy
+        run: node experiments/mission-policy.test.js
+      - name: Test browser simulator integration
+        run: node experiments/simulator-integration.test.js
+      - name: Test existing lookahead prototype
+        run: node experiments/mission-lookahead.test.js
+      - name: Syntax check prototypes
+        run: |
+          node --check experiments/route-evaluation.js
+          node --check experiments/mission-policy.js
+          node --check experiments/mission-lookahead.js
