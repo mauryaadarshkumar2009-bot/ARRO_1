@@ -19,6 +19,8 @@ jobs:
         run: node experiments/route-evaluation.test.js
       - name: Test mission decision policy
         run: node experiments/mission-policy.test.js
+      - name: Test browser simulator integration
+        run: node experiments/simulator-integration.test.js
       - name: Test existing lookahead prototype
         run: node experiments/mission-lookahead.test.js
       - name: Syntax check prototypes
