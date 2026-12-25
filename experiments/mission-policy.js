@@ -142,7 +142,11 @@
       cumulativeRisk: cumulativeRisk,
       informationEntropyReductionBits: Number.isFinite(outcome.entropyBeforeBits) &&
         Number.isFinite(outcome.entropyAfterBits)
-        ? outcome.entropyBeforeBits - outcome.entropyAfterBits : null
+        ? outcome.entropyBeforeBits - outcome.entropyAfterBits : null,
+      informationEnergyCostWh: Number.isFinite(outcome.informationEnergyCostWh)
+        ? outcome.informationEnergyCostWh : null,
+      informationTimeCostSec: Number.isFinite(outcome.informationTimeCostSec)
+        ? outcome.informationTimeCostSec : null
     };
   }
 
@@ -178,6 +182,12 @@
     let expectedEntropyReductionBits = null;
     if (action.type === 'gather_information') {
       const entropyRows = rows.filter(row => Number.isFinite(row.metrics.informationEntropyReductionBits));
+      const informationCostRows = rows.filter(row =>
+        Number.isFinite(row.metrics.informationEnergyCostWh) &&
+        Number.isFinite(row.metrics.informationTimeCostSec));
+      if (informationCostRows.length !== rows.length) {
+        rejectionReasons.push({ scenarioId: '*', reasons: ['MISSING_INFORMATION_COST_ESTIMATE'] });
+      }
       if (entropyRows.length !== rows.length) {
         rejectionReasons.push({ scenarioId: '*', reasons: ['MISSING_INFORMATION_ENTROPY_ESTIMATE'] });
       } else {
@@ -192,8 +202,10 @@
       if (!budget) {
         rejectionReasons.push({ scenarioId: '*', reasons: ['NO_DECLARED_INFORMATION_BUDGET'] });
       } else {
-        const worstEnergy = Math.max.apply(null, rows.map(row => row.metrics.energyUsedWh));
-        const worstTime = Math.max.apply(null, rows.map(row => row.metrics.timeUsedSec));
+        const worstEnergy = informationCostRows.length === rows.length
+          ? Math.max.apply(null, rows.map(row => row.metrics.informationEnergyCostWh)) : Infinity;
+        const worstTime = informationCostRows.length === rows.length
+          ? Math.max.apply(null, rows.map(row => row.metrics.informationTimeCostSec)) : Infinity;
         if (worstEnergy > budget.maxEnergyWh + 1e-9) {
           rejectionReasons.push({ scenarioId: '*', reasons: ['INFORMATION_ENERGY_BUDGET_EXCEEDED'] });
         }
