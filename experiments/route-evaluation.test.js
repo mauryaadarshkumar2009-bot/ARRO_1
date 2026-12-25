@@ -25,7 +25,7 @@ assert.equal(short.metrics.distanceM, 220);
 assert.equal(short.metrics.energyWh, 5);
 assert.equal(safe.metrics.energyWh, 5);
 assert.ok(safe.metrics.cumulativeRisk < short.metrics.cumulativeRisk);
-assert.equal(short.predictionError.energyWh, 0.2);
+assert.ok(Math.abs(short.predictionError.energyWh - 0.2) < 1e-9);
 
 const closed = evaluateRouteSnapshot({
   route: ['S-A', 'A-G'], truthEdges: edges.map(e => e.dirKey === 'A-G' ? Object.assign({}, e, { closed: true }) : e),
